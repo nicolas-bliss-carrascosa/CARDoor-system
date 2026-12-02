@@ -99,7 +99,7 @@ def dashboard(request):
     today = localdate()
     one_week_ago = today - timedelta(days=TIME_RANGE - 1)
 
-    interactions_today = Logs.objects.filter(date=today)
+    interactions_today = Logs.objects.filter(date__date=today)
     alerts_today = find_alerts(localdate())
 
     this_week = [
@@ -112,7 +112,6 @@ def dashboard(request):
         for i in range(TIME_RANGE)
     ]
     count_weekly_alerts = weekly_alerts(one_week_ago)
-    breakpoint()
     one_day = timedelta(days=0.9).total_seconds() * 1000
     p = figure(title=f"Alerts and Interactions, {one_week_ago.month}/{one_week_ago.day}-{today.month}/{today.day}", 
                 x_axis_label="Date", 

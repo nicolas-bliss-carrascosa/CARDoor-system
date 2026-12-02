@@ -39,8 +39,10 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'dashboard',
     'users',
-    'facilities'
+    'facilities',
+    'accounts'
 ]
+
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -50,7 +52,13 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "accounts.middleware.LoginRequiredMiddleware"
 ]
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "/"      # where to go after logging in
+LOGOUT_REDIRECT_URL = "login"
+
 
 ROOT_URLCONF = 'cardoor.urls'
 
