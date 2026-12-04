@@ -15,7 +15,6 @@ pub struct Central<STATE> {
     _state: STATE,
 }
 
-// TODO: whole lotta unwraps... more error handling!
 
 pub struct Empty {
     config: Arc<Configurations>,
@@ -42,7 +41,9 @@ fn current_time_unix() -> String {
 impl Central<Empty> {
     pub fn new(config: &Arc<Configurations>) -> Self {
         Central {
-            _state: Empty { config: Arc::clone(config) },
+            _state: Empty {
+                config: Arc::clone(config),
+            },
         }
     }
 
@@ -95,7 +96,6 @@ impl Central<Empty> {
     }
 
     pub fn connect(self) -> Central<Connected> {
-        // TODO: no more unwrap...
         let mut conn = match Self::get_connection(&self) {
             Ok(a) => a,
             Err(e) => {
@@ -108,7 +108,10 @@ impl Central<Empty> {
             // should probably be something in-between re-init the database and do nothing...
             let init_query = match Self::load_database_init_query(&self) {
                 Ok(a) => a,
-                Err(e) => panic!("Database schema not loaded from given path.\nPath: {}\nError: {}", &self._state.config.path_to_schema, e)
+                Err(e) => panic!(
+                    "Database schema not loaded from given path.\nPath: {}\nError: {}",
+                    &self._state.config.path_to_schema, e
+                ),
             };
             let _ = Self::init_database(&mut conn, &init_query);
         }
