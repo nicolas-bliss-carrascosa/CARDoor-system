@@ -1,11 +1,14 @@
 use rusqlite;
 use rusqlite::Connection;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::SystemTime;
 use std::{fs, time::UNIX_EPOCH};
 
+use crate::config::*;
 use crate::network_ctrl::{PingData, ScanData};
-use crate::sql_ctrl::sql_commands::LOG_SCAN;
+use crate::sql_ctrl::sql_commands::*;
+
 mod sql_commands;
 
 pub struct Central<STATE> {
@@ -13,10 +16,10 @@ pub struct Central<STATE> {
 }
 
 // TODO: whole lotta unwraps... more error handling!
-// TODO: pull out the paths to the db init query and the db to something in the config file
-// TODO: fr fr testing!!
 
-pub struct Empty;
+pub struct Empty {
+    config: Arc<Configurations>,
+}
 
 pub struct Connected {
     // at this point the database is assumed to be up and functioning properly
@@ -26,41 +29,6 @@ pub struct Connected {
 pub struct Stable {
     // at this point all the queries are prepared & everything is up and running!
     connection: Connection,
-    queries: Query,
-}
-
-pub struct Query {
-    log_scan: String,
-    log_ping: String,
-    check_auth: String,
-    check_open: String,
-    door_exists: String,
-    user_exists: String,
-    update_expected: String,
-}
-
-fn load_query_strings() -> Query {
-    Query {
-        LOG_SCAN,
-        check_auth,
-        log_ping,
-        check_open,
-        door_exists,
-        user_exists,
-        update_expected,
-    }
-}
-
-fn load_database_init_query() -> std::io::Result<String> {
-    fs::read_to_string(Path::new("../db/CARDatabase.sql"))
-}
-
-fn load_init_public_query() -> std::io::Result<String> {
-    fs::read_to_string(Path::new("../db/InitPublicRole.sql"))
-}
-
-fn load_check_public_init_query() -> std::io::Result<String> {
-    fs::read_to_string(Path::new("../db/CheckPublic.sql"))
 }
 
 fn current_time_unix() -> String {
@@ -72,12 +40,18 @@ fn current_time_unix() -> String {
 }
 
 impl Central<Empty> {
-    pub fn new() -> Self {
-        Central { _state: Empty }
+    pub fn new(config: &Arc<Configurations>) -> Self {
+        Central {
+            _state: Empty { config: Arc::clone(config) },
+        }
     }
 
-    fn get_connection() -> rusqlite::Result<Connection> {
-        let db_path = Path::new("../db/database.db");
+    fn load_database_init_query(&self) -> std::io::Result<String> {
+        fs::read_to_string(Path::new(&self._state.config.path_to_schema))
+    }
+
+    fn get_connection(&self) -> rusqlite::Result<Connection> {
+        let db_path = Path::new(&self._state.config.path_to_db);
         let conn = rusqlite::Connection::open(db_path)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         Ok(conn)
@@ -110,8 +84,7 @@ impl Central<Empty> {
     }
 
     fn check_public_init(conn: &Connection) -> bool {
-        let public_exists =
-            conn.query_one(&load_check_public_init_query().unwrap(), [], |r| r.get(0));
+        let public_exists = conn.query_one(CHECK_PUBLIC, [], |r| r.get(0));
         match public_exists {
             Ok(val) => val,
             Err(e) => {
@@ -123,16 +96,25 @@ impl Central<Empty> {
 
     pub fn connect(self) -> Central<Connected> {
         // TODO: no more unwrap...
-        let mut conn = Self::get_connection().unwrap();
+        let mut conn = match Self::get_connection(&self) {
+            Ok(a) => a,
+            Err(e) => {
+                panic!("Database connection unable to form: {}", e)
+            }
+        };
 
         if !Self::check_database_init(&conn) {
             println!("Database not initialized: initializing");
             // should probably be something in-between re-init the database and do nothing...
-            let _ = Self::init_database(&mut conn, &load_database_init_query().unwrap());
+            let init_query = match Self::load_database_init_query(&self) {
+                Ok(a) => a,
+                Err(e) => panic!("Database schema not loaded from given path.\nPath: {}\nError: {}", &self._state.config.path_to_schema, e)
+            };
+            let _ = Self::init_database(&mut conn, &init_query);
         }
 
         if !Self::check_public_init(&conn) {
-            let _ = Self::init_public(&mut conn, &load_init_public_query().unwrap());
+            let _ = Self::init_public(&mut conn, &INIT_PUBLIC_ROLE.to_owned());
         }
 
         println!("Database Connected!");
@@ -144,44 +126,25 @@ impl Central<Empty> {
 }
 
 impl Central<Connected> {
-    fn cache_queries(&mut self, query: &Query) -> rusqlite::Result<()> {
-        self._state
-            .connection
-            .prepare_cached(&query.log_scan)
-            .unwrap();
-        self._state
-            .connection
-            .prepare_cached(&query.log_ping)
-            .unwrap();
-        self._state
-            .connection
-            .prepare_cached(&query.check_auth)
-            .unwrap();
-        self._state
-            .connection
-            .prepare_cached(&query.check_open)
-            .unwrap();
-        self._state
-            .connection
-            .prepare_cached(&query.door_exists)
-            .unwrap();
-        self._state
-            .connection
-            .prepare_cached(&query.user_exists)
-            .unwrap();
+    fn cache_queries(&mut self) -> rusqlite::Result<()> {
+        // these should never fail since this _should_ be deterministic and it worked on my machine :))
+        self._state.connection.prepare_cached(LOG_SCAN).unwrap();
+        self._state.connection.prepare_cached(LOG_PING).unwrap();
+        self._state.connection.prepare_cached(CHECK_AUTH).unwrap();
+        self._state.connection.prepare_cached(CHECK_OPEN).unwrap();
+        self._state.connection.prepare_cached(DOOR_EXISTS).unwrap();
+        self._state.connection.prepare_cached(USER_EXISTS).unwrap();
         Ok(())
     }
 
     pub fn prepare_queries(mut self) -> Central<Stable> {
-        let query = load_query_strings();
-        self.cache_queries(&query).unwrap();
+        self.cache_queries().unwrap();
 
         println!("Queries prepared for the database");
 
         Central {
             _state: Stable {
                 connection: self._state.connection,
-                queries: query,
             },
         }
     }
@@ -189,11 +152,7 @@ impl Central<Connected> {
 
 impl Central<Stable> {
     fn log_ping(&mut self, ping: PingData, response: String) {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.log_ping)
-        {
+        let mut command = match self._state.connection.prepare_cached(LOG_PING) {
             Ok(a) => a,
             Err(e) => {
                 eprintln!(
@@ -220,11 +179,7 @@ impl Central<Stable> {
     }
 
     fn log_scan(&mut self, scan: ScanData, response: bool) {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.log_scan)
-        {
+        let mut command = match self._state.connection.prepare_cached(LOG_SCAN) {
             Ok(a) => a,
             Err(e) => {
                 eprintln!(
@@ -253,14 +208,13 @@ impl Central<Stable> {
     }
 
     fn check_user_exists(&mut self, user_id: String) -> bool {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.user_exists)
-        {
+        let mut command = match self._state.connection.prepare_cached(USER_EXISTS) {
             Ok(a) => a,
             Err(e) => {
-                eprintln!("Boolean query UserExists didn't load.\nUser: {}\nError: {}", user_id, e);
+                eprintln!(
+                    "Boolean query UserExists didn't load.\nUser: {}\nError: {}",
+                    user_id, e
+                );
                 return false;
             }
         };
@@ -268,21 +222,23 @@ impl Central<Stable> {
         match command.query_one([user_id.clone()], |r| r.get(0)) {
             Ok(val) => val,
             Err(e) => {
-                eprintln!("Boolean query UserExists didn't work.\nUser: {}\nError: {}", user_id, e);
+                eprintln!(
+                    "Boolean query UserExists didn't work.\nUser: {}\nError: {}",
+                    user_id, e
+                );
                 false
             }
         }
     }
 
     fn check_door_exists(&mut self, door_id: String) -> bool {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.door_exists)
-        {
+        let mut command = match self._state.connection.prepare_cached(DOOR_EXISTS) {
             Ok(a) => a,
             Err(e) => {
-                eprintln!("Boolean query DoorExists didn't load.\nDoor: {}\nError: {}", door_id, e);
+                eprintln!(
+                    "Boolean query DoorExists didn't load.\nDoor: {}\nError: {}",
+                    door_id, e
+                );
                 return false;
             }
         };
@@ -290,7 +246,10 @@ impl Central<Stable> {
         match command.query_one([door_id.clone()], |r| r.get(0)) {
             Ok(val) => val,
             Err(e) => {
-                eprintln!("Boolean query DoorExists didn't work.\nDoor: {}\nError: {}", door_id, e);
+                eprintln!(
+                    "Boolean query DoorExists didn't work.\nDoor: {}\nError: {}",
+                    door_id, e
+                );
                 false
             }
         }
@@ -298,14 +257,13 @@ impl Central<Stable> {
 
     fn check_auth_query(&mut self, scan: ScanData) -> bool {
         // returns false "by default"
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.check_auth)
-        {
+        let mut command = match self._state.connection.prepare_cached(CHECK_AUTH) {
             Ok(a) => a,
             Err(e) => {
-                eprintln!("Boolean query CheckAuth didn't load.\nScan: {:?}\nError: {}", scan, e);
+                eprintln!(
+                    "Boolean query CheckAuth didn't load.\nScan: {:?}\nError: {}",
+                    scan, e
+                );
                 return false;
             }
         };
@@ -314,7 +272,10 @@ impl Central<Stable> {
         match command.query_one([nscan.door_id, nscan.user_id], |r| r.get(0)) {
             Ok(val) => val,
             Err(e) => {
-                eprintln!("Boolean query CheckAuth didn't work.\nScan: {:?}\nError: {}", scan, e);
+                eprintln!(
+                    "Boolean query CheckAuth didn't work.\nScan: {:?}\nError: {}",
+                    scan, e
+                );
                 false
             }
         }
@@ -332,44 +293,45 @@ impl Central<Stable> {
     }
 
     fn check_open_query(&mut self, ping: PingData) -> bool {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.check_open)
-        {
+        let mut command = match self._state.connection.prepare_cached(CHECK_OPEN) {
             Ok(a) => a,
             Err(e) => {
-                eprintln!("Boolean query CheckPublic didn't load.\nPing: {:?}\nError: {}", ping, e);
-                return false
+                eprintln!(
+                    "Boolean query CheckPublic didn't load.\nPing: {:?}\nError: {}",
+                    ping, e
+                );
+                return false;
             }
         };
 
         match command.query_one([ping.door_id.clone()], |r| r.get(0)) {
             Ok(val) => val,
             Err(e) => {
-                eprintln!("Boolean query CheckPublic didn't work.\nPing: {:?}\nError: {}", ping, e);
+                eprintln!(
+                    "Boolean query CheckPublic didn't work.\nPing: {:?}\nError: {}",
+                    ping, e
+                );
                 false
             }
         }
     }
 
     fn update_expected(&mut self, ping: PingData, public: bool) {
-        let mut command = match self
-            ._state
-            .connection
-            .prepare_cached(&self._state.queries.update_expected)
-        {
+        let mut command = match self._state.connection.prepare_cached(UPDATE_EXPECTED) {
             Ok(a) => a,
             Err(e) => {
                 eprintln!("Error in loading command to update expected state.\nPing: {:?}\nPublic: {}\nError: {}", ping, public, e);
-                return
+                return;
             }
         };
 
         match command.execute([ping.door_id.clone(), public.to_string()]) {
-            Ok(_) => {},
+            Ok(_) => {}
             Err(e) => {
-                eprintln!("Error in updating expected state.\nPing: {:?}\n Public: {}\nError: {}", ping, public, e);
+                eprintln!(
+                    "Error in updating expected state.\nPing: {:?}\n Public: {}\nError: {}",
+                    ping, public, e
+                );
             }
         }
     }

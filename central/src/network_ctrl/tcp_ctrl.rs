@@ -10,7 +10,10 @@ use std::{
     time::Duration,
 };
 
-use crate::{config::Configurations, network_ctrl::{NetEvent, PingData, Request, Response, ScanData}};
+use crate::{
+    config::Configurations,
+    network_ctrl::{NetEvent, PingData, Request, Response, ScanData},
+};
 
 pub struct NetworkHandle {
     pub events: Receiver<NetEvent>,
@@ -196,9 +199,11 @@ fn serve_client(
 fn parse_line(line: &str) -> Result<Request, String> {
     let mut parts = line.splitn(3, ' ');
     match (parts.next(), parts.next(), parts.next()) {
-        (Some("PING"), Some(d_id), None) if !d_id.trim().is_empty() => Ok(Request::Ping(PingData {
-            door_id: d_id.trim().to_string(),
-        })),
+        (Some("PING"), Some(d_id), None) if !d_id.trim().is_empty() => {
+            Ok(Request::Ping(PingData {
+                door_id: d_id.trim().to_string(),
+            }))
+        }
         (Some("PING"), _, _) => Err("PING requires only a door id".to_string()),
         (Some("SCAN"), Some(d_id), Some(u_id))
             if !d_id.trim().is_empty() && !u_id.trim().is_empty() =>
@@ -225,7 +230,12 @@ fn authenticate<R: Read, W: Write>(
     Ok(true)
 }
 
-fn handle_request(transmitter: &Sender<NetEvent>, peer: SocketAddr, request: Request, configs: &Arc<Configurations>) -> String {
+fn handle_request(
+    transmitter: &Sender<NetEvent>,
+    peer: SocketAddr,
+    request: Request,
+    configs: &Arc<Configurations>,
+) -> String {
     let (reply_transmitter, reply_reciever) = channel();
     if transmitter
         .send(NetEvent {

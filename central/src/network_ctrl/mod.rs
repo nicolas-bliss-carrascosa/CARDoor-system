@@ -4,7 +4,7 @@ pub mod tcp_ctrl;
 
 pub enum Request {
     Ping(PingData),
-    Scan(ScanData)
+    Scan(ScanData),
 }
 
 #[derive(Debug, Clone)]
@@ -20,11 +20,11 @@ pub struct ScanData {
 
 pub enum Response {
     Granted,
-    Denied
+    Denied,
 }
 
-pub struct NetEvent{
+pub struct NetEvent {
     pub peer: SocketAddr,
     pub request: Request,
-    pub reply: Sender<Response>
+    pub reply: Sender<Response>,
 }

@@ -32,12 +32,15 @@ use std::fmt::Debug;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::{env, fs};
+use std::sync::Arc;
+use std::path::Path;
 
 use rusqlite::Connection;
 
 // ---- ADJUST THESE TWO LINES to match your project ------------------------------------------
 use crate::sql_ctrl::{Central, Stable}; // wherever mod.rs lives
 use crate::network_ctrl::{PingData, ScanData};
+use crate::config::*;
 
 fn scan(door: &str, user: &str) -> ScanData {
     ScanData { door_id: door.to_string(), user_id: user.to_string() }
@@ -129,6 +132,10 @@ impl Sandbox {
                 copied += 1;
             }
         }
+        
+        let path = Path::new("config.toml");
+        fs::copy(path, root.join("run").join(path.file_name().unwrap()))?;
+
         println!("sandbox: {} ({copied} .sql files copied from {})", root.display(), src.display());
 
         env::set_current_dir(root.join("run"))?;
@@ -272,12 +279,14 @@ pub fn test() {
 }
 
 fn run_all(r: &mut Report, sb: &Sandbox) {
+    println!("{:?}", Path::new(".").canonicalize().unwrap());
+    let configs = Arc::new(read_config("./config.toml").unwrap());
     // ---------------------------------------------------------------- 1. init
     section("1. init on a fresh database (and re-connect)");
     for i in 1..=2 {
         let name = format!("connect() #{i} doesn't panic");
         if guard(r, &name, || {
-            let _ = Central::new().connect();
+            let _ = Central::new(&configs).connect();
         })
         .is_some()
         {
@@ -325,7 +334,7 @@ fn run_all(r: &mut Report, sb: &Sandbox) {
 
     // ----------------------------------------------------------- 3. prepare
     section("3. prepare queries");
-    let built = panic::catch_unwind(|| Central::new().connect().prepare_queries());
+    let built = panic::catch_unwind(|| Central::new(&configs).connect().prepare_queries());
     let mut db = match built {
         Ok(db) => {
             r.pass("prepare_queries() doesn't panic");

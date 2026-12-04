@@ -5,3 +5,5 @@ max_clients=20
 client_read_timeout_ms=500
 client_write_timeout_ms=5000
 server_result_timeout_ms=2000
+path_to_db="../db/database.db"
+path_to_schema="../db/CARDatabase.sql"

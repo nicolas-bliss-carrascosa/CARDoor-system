@@ -1,4 +1,3 @@
-
 use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 pub struct Configurations {
@@ -9,6 +8,8 @@ pub struct Configurations {
     pub client_read_timeout_ms: u64,
     pub client_write_timeout_ms: u64,
     pub server_result_timeout_ms: u64,
+    pub path_to_db: String,
+    pub path_to_schema: String,
 }
 
 pub fn read_config(path: &str) -> Result<Configurations, Box<dyn std::error::Error>> {
