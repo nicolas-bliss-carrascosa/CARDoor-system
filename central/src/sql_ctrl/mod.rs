@@ -10,7 +10,6 @@ pub struct Central<STATE> {
     _state: STATE,
 }
 
-
 // TODO: whole lotta unwraps... more error handling!
 // TODO: pull out the paths to the db init query and the db to something in the config file
 // TODO: fr fr testing!!
@@ -73,10 +72,10 @@ fn load_check_public_init_query() -> std::io::Result<String> {
 
 fn current_time_unix() -> String {
     SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_secs()
-                .to_string()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_micros()
+        .to_string()
 }
 
 impl Central<Empty> {
