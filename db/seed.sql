@@ -9,18 +9,18 @@ BEGIN;
 --   (5, 'Eve Employee',   '2026-04-20 09:00:00'),
 --   (6, 'Frank NewHire',  '2026-10-19 09:00:00');  -- no roles yet
 
--- INSERT INTO "Roles" ("RoleId", "description") VALUES
---   (1, 'Admin'),
---   (2, 'Employee'),
---   (3, 'Contractor'),
---   (4, 'Janitorial');
+--INSERT INTO "Roles" ("RoleId", "description") VALUES
+  --(0, 'Admin'),
+  --(2, 'Employee'),
+  --(3, 'Contractor'),
+  --(4, 'Janitorial');
 
--- INSERT INTO "UserXRole" ("UserId", "UserRoleId", "DateIssued") VALUES
---   (1, 1, '2026-01-05 09:05:00'),
---   (2, 2, '2026-02-10 09:05:00'),
---   (3, 3, '2026-03-01 09:05:00'),
---   (4, 4, '2026-03-15 09:05:00'),
---   (5, 2, '2026-04-20 09:05:00');
+--INSERT INTO "UserXRole" ("UserId", "RoleId", "DateIssued") VALUES
+  --(1, 0, '2026-01-05 09:05:00'),
+  --(2, 2, '2026-02-10 09:05:00'),
+  --(3, 3, '2026-03-01 09:05:00'),
+  --(4, 4, '2026-03-15 09:05:00'),
+--  (5, 2, '2026-04-20 09:05:00');
 
 -- -- ----------------------------------------------------------- facilities app
 -- INSERT INTO "Facilities" ("FacilityId", "Name") VALUES
@@ -36,14 +36,14 @@ BEGIN;
 --   (5, 2, 'Warehouse Office',  TRUE),
 --   (6, 2, 'Warehouse Cage',    TRUE);
 
--- -- Facility-wide access by role. NULL ValidFrom/ValidTo = unbounded.
--- INSERT INTO "FacilityXRole" ("FacilityId", "RoleId", "DateIssued", "ValidFrom", "ValidTo") VALUES
---   (1, 1, '2026-01-05 09:10:00', NULL,       NULL),        -- Admin: HQ, always
---   (2, 1, '2026-01-05 09:10:00', NULL,       NULL),        -- Admin: Warehouse, always
---   (1, 2, '2026-02-10 09:10:00', '08:00:00', '18:00:00'),  -- Employee: HQ, business hours
---   (2, 3, '2026-03-01 09:10:00', '07:00:00', '17:00:00'),  -- Contractor: Warehouse, daytime
---   (1, 4, '2026-03-15 09:10:00', '18:00:00', '23:59:59'),  -- Janitorial: HQ, evenings
---   (2, 4, '2026-03-15 09:10:00', '18:00:00', '23:59:59');  -- Janitorial: Warehouse, evenings
+-- Facility-wide access by role. NULL ValidFrom/ValidTo = unbounded.
+--INSERT INTO "FacilityXRole" ("FacilityId", "RoleId", "DateIssued", "ValidFrom", "ValidTo") VALUES
+  --(1, 0, '2026-01-05 09:10:00', NULL,       NULL),        -- Admin: HQ, always
+  --(2, 0, '2026-01-05 09:10:00', NULL,       NULL),        -- Admin: Warehouse, always
+  --(1, 2, '2026-02-10 09:10:00', '08:00:00', '18:00:00'),  -- Employee: HQ, business hours
+  --(2, 3, '2026-03-01 09:10:00', '07:00:00', '17:00:00'),  -- Contractor: Warehouse, daytime
+  --(1, 4, '2026-03-15 09:10:00', '18:00:00', '23:59:59'),  -- Janitorial: HQ, evenings
+  --(2, 4, '2026-03-15 09:10:00', '18:00:00', '23:59:59');  -- Janitorial: Warehouse, evenings
 
 -- -- Exception layer: role -> single door
 -- INSERT INTO "DoorXRole" ("RoleId", "DoorId", "Allowed", "DateIssued", "ValidFrom", "ValidTo") VALUES

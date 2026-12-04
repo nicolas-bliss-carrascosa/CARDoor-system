@@ -77,7 +77,7 @@
 </div>
 {{ script|safe }}
 
-{# ---------- Interactions modal (rows come straight from the `interactions` queryset) ---------- #}
+{# ---------- Interactions modal---------- #}
 <div class="modal fade" id="interactionsModal" tabindex="-1" aria-labelledby="interactionsModalLabel"
      aria-hidden="true" data-paginate data-page-size="20">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -104,7 +104,11 @@
             <tr>
               <td>{{ i.date|date:"Y-m-d H:i:s" }}</td>
               <td>{{ i.door_id }}</td>
-              <td>{{ i.user_id }}</td>
+              <td>             
+                 <a href="{% url 'user_detail' id=i.user_id %}" class="text-decoration-none fw-bold">
+                {{ i.user_id}}
+              </a>
+            </td>
               <td>
                 {% if i.result %}
                   <span class="badge text-bg-success">Success</span>
@@ -127,7 +131,7 @@
   </div>
 </div>
 
-{# ---------- Alerts modal (rows come straight from the `alerts` list) ---------- #}
+{# ---------- Alerts modal ---------- #}
 <div class="modal fade" id="alertsModal" tabindex="-1" aria-labelledby="alertsModalLabel"
      aria-hidden="true" data-paginate data-page-size="20">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -165,7 +169,6 @@
   </div>
 </div>
 
-{# ---------- Shared pagination for every modal marked data-paginate ---------- #}
 <script>
 document.querySelectorAll("[data-paginate]").forEach(function (modalEl) {
   const rows = Array.from(modalEl.querySelectorAll("tbody tr"));
@@ -173,7 +176,7 @@ document.querySelectorAll("[data-paginate]").forEach(function (modalEl) {
   const numPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const pagination = modalEl.querySelector("[data-pagination]");
   const pageLabel = modalEl.querySelector("[data-page-label]");
-  const WINDOW = 2; // page numbers shown on each side of the current page
+  const WINDOW = 2; 
 
   function pageItem(label, page, opts) {
     opts = opts || {};
