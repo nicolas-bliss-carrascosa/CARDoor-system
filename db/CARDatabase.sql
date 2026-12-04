@@ -1,4 +1,4 @@
--- by default, all timestamps are seconds since unix-epoch
+-- by default, all timestamps are microseconds since unix-epoch
 -- NOTE: foreign keys are only enforced if you run `PRAGMA foreign_keys = ON;`
 -- on every connection (SQLite default is OFF).
 
@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS `DoorXRoleXTimeRange` (
 	PRIMARY KEY (`RoleId`, `DoorId`, `StartTime`, `EndTime`)
 );
 
+-- it is assumed here that a door cannot be scanned multiple times in a microsecond!
+
 -- this is appendonly
 CREATE TABLE IF NOT EXISTS `Logs` (
   `DoorId` integer REFERENCES `Doors` (`DoorId`),
@@ -88,7 +90,7 @@ CREATE TABLE IF NOT EXISTS `LivenessLog` (
   `DoorId` integer REFERENCES `Doors` (`DoorId`),
   `Date` timestamp,
   `Sent` str,
-  PRIMARY KEY (`DoorId`, `Date`)
+  PRIMARY KEY (`DoorId`, `Date`) 
 );
  
 -- you can't do the alter table stuff in sqlite

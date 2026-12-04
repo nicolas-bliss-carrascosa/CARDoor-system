@@ -7,4 +7,3 @@ edition = "2024"
 rusqlite = "0.40.2"
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
-wireguard = "0.2.0"
