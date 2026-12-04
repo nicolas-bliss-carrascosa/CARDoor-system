@@ -5,6 +5,8 @@ use std::time::SystemTime;
 use std::{fs, time::UNIX_EPOCH};
 
 use crate::network_ctrl::{PingData, ScanData};
+use crate::sql_ctrl::sql_commands::LOG_SCAN;
+mod sql_commands;
 
 pub struct Central<STATE> {
     _state: STATE,
@@ -39,17 +41,8 @@ pub struct Query {
 }
 
 fn load_query_strings() -> Query {
-    // should eventually be from the config or wtv
-    let log_scan = fs::read_to_string(Path::new("../db/LogScan.sql")).unwrap();
-    let log_ping = fs::read_to_string(Path::new("../db/LogPing.sql")).unwrap();
-    let check_auth = fs::read_to_string(Path::new("../db/CheckAuth.sql")).unwrap();
-    let check_open = fs::read_to_string(Path::new("../db/DoorOpenPublic.sql")).unwrap();
-    let door_exists = fs::read_to_string(Path::new("../db/DoorExists.sql")).unwrap();
-    let user_exists = fs::read_to_string(Path::new("../db/UserExists.sql")).unwrap();
-    let update_expected = fs::read_to_string(Path::new("../db/UpdateExpected.sql")).unwrap();
-
     Query {
-        log_scan,
+        LOG_SCAN,
         check_auth,
         log_ping,
         check_open,

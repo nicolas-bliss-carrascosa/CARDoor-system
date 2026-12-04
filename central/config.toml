@@ -1,0 +1,7 @@
+ip_address="127.0.0.1"
+port="7000"
+tcp_buff_size=255
+max_clients=20
+client_read_timeout_ms=500
+client_write_timeout_ms=5000
+server_result_timeout_ms=2000

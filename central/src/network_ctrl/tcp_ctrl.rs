@@ -10,12 +10,7 @@ use std::{
     time::Duration,
 };
 
-use crate::network_ctrl::{NetEvent, Request, Response, PingData, ScanData};
-
-const MAX_LINE: usize = 256;
-const MAX_CLIENTS: usize = 32;
-const READ_POLL: Duration = Duration::from_millis(500);
-const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+use crate::{config::Configurations, network_ctrl::{NetEvent, PingData, Request, Response, ScanData}};
 
 pub struct NetworkHandle {
     pub events: Receiver<NetEvent>,
@@ -41,7 +36,7 @@ impl Drop for NetworkHandle {
 /**
  * The interfacing function. Call this at main() and everything will be fine <3.
  */
-pub fn start(addr: &str) -> Result<NetworkHandle, Error> {
+pub fn start(addr: &str, configs: &Arc<Configurations>) -> Result<NetworkHandle, Error> {
     let listener = TcpListener::bind(addr)?;
 
     // Finding this gave me a headache. When you have calls coming right after another,
@@ -51,13 +46,14 @@ pub fn start(addr: &str) -> Result<NetworkHandle, Error> {
     let (transmitter, reciever) = mpsc::channel::<NetEvent>();
     let shutdown = Arc::new(AtomicBool::new(false));
     let active = Arc::new(AtomicUsize::new(0));
+    let c = Arc::clone(configs);
 
     // Create the TCP handshake threads
     let acceptor = {
         let shutdown = Arc::clone(&shutdown);
         thread::Builder::new()
             .name("net-accept".into())
-            .spawn(move || accept_loop(listener, transmitter, shutdown, active))?
+            .spawn(move || accept_loop(listener, transmitter, shutdown, active, &c))?
     };
 
     // Return a nice struct that compiles all threads
@@ -76,6 +72,7 @@ fn accept_loop(
     transmitter: Sender<NetEvent>,
     shutdown: Arc<AtomicBool>,
     active: Arc<AtomicUsize>,
+    configs: &Arc<Configurations>,
 ) {
     let mut workers: Vec<JoinHandle<()>> = Vec::new();
 
@@ -83,7 +80,7 @@ fn accept_loop(
     while !shutdown.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, peer)) => {
-                if active.load(Ordering::Relaxed) >= MAX_CLIENTS {
+                if active.load(Ordering::Relaxed) >= configs.max_clients {
                     eprintln!("Too many clients. Rejecting the peer {peer}.");
                     continue;
                 }
@@ -92,11 +89,12 @@ fn accept_loop(
                 let transmitter_t = transmitter.clone();
                 let shutdown_t = Arc::clone(&shutdown);
                 let active_t = Arc::clone(&active);
+                let c = Arc::clone(configs);
 
                 match thread::Builder::new()
                     .name(format!("net-client-{peer}"))
                     .spawn(move || {
-                        if let Err(e) = serve_client(stream, peer, transmitter_t, &shutdown_t) {
+                        if let Err(e) = serve_client(stream, peer, transmitter_t, &shutdown_t, &c) {
                             eprintln!("Client {peer} ended: {e}");
                         }
                         active_t.fetch_sub(1, Ordering::Relaxed);
@@ -131,10 +129,11 @@ fn serve_client(
     peer: SocketAddr,
     transmitter: Sender<NetEvent>,
     shutdown: &AtomicBool,
+    configs: &Arc<Configurations>,
 ) -> Result<(), Error> {
     stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(READ_POLL))?;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_read_timeout(Some(Duration::from_millis(configs.client_read_timeout_ms)))?;
+    stream.set_write_timeout(Some(Duration::from_millis(configs.client_write_timeout_ms)))?;
 
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
@@ -145,17 +144,17 @@ fn serve_client(
         return Ok(());
     }
 
-    let mut buf: Vec<u8> = Vec::with_capacity(MAX_LINE);
+    let mut buf: Vec<u8> = Vec::with_capacity(configs.tcp_buff_size);
 
     while !shutdown.load(Ordering::Relaxed) {
         match (&mut reader)
-            .take(MAX_LINE as u64 + 1)
+            .take(configs.tcp_buff_size as u64 + 1)
             .read_until(b'\n', &mut buf)
         {
             Ok(0) => return Ok(()), // Nothing left to read.
             Ok(_) => {}
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                if buf.len() > MAX_LINE {
+                if buf.len() > configs.tcp_buff_size {
                     writer.write_all(b"ERR line too long\n")?;
                     eprintln!("Line received from {peer} is too long. Discarding the message.");
                     return Ok(());
@@ -166,7 +165,7 @@ fn serve_client(
         }
 
         if buf.last() != Some(&b'\n') {
-            if buf.len() > MAX_LINE {
+            if buf.len() > configs.tcp_buff_size {
                 writer.write_all(b"ERR line too long\n")?;
                 eprintln!("Line received from {peer} is too long. Discarding the message.");
                 return Ok(());
@@ -176,9 +175,10 @@ fn serve_client(
 
         let line = String::from_utf8_lossy(&buf).trim().to_string();
         buf.clear();
+        let c = Arc::clone(configs);
 
         let reply_line = match parse_line(&line) {
-            Ok(request) => handle_request(&transmitter, peer, request),
+            Ok(request) => handle_request(&transmitter, peer, request, &c),
             Err(msg) => {
                 eprintln!("Error parsing the request line. {msg}");
                 format!("ERR {msg}\n")
@@ -225,7 +225,7 @@ fn authenticate<R: Read, W: Write>(
     Ok(true)
 }
 
-fn handle_request(transmitter: &Sender<NetEvent>, peer: SocketAddr, request: Request) -> String {
+fn handle_request(transmitter: &Sender<NetEvent>, peer: SocketAddr, request: Request, configs: &Arc<Configurations>) -> String {
     let (reply_transmitter, reply_reciever) = channel();
     if transmitter
         .send(NetEvent {
@@ -240,7 +240,7 @@ fn handle_request(transmitter: &Sender<NetEvent>, peer: SocketAddr, request: Req
         );
         return "ERR system failed to respond\n".into();
     }
-    match reply_reciever.recv_timeout(REPLY_TIMEOUT) {
+    match reply_reciever.recv_timeout(Duration::from_millis(configs.server_result_timeout_ms)) {
         Ok(Response::Granted) => "GRANTED\n".into(),
         Ok(Response::Denied) => "DENIED\n".into(),
         Err(RecvTimeoutError::Timeout) => {
